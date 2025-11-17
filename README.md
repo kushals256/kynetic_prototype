@@ -2,6 +2,6 @@
 
 # Collabarators
 - Musharaf
-- Saad
+- Saad (team leader)
 - Kushal
 - ?

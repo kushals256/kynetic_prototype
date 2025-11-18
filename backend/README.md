@@ -1,11 +1,11 @@
-# ⚡ Backend Quick Start
+# Backend Quick Start
 
 This backend provides face detection, face matching, and ID-card OCR.
 Your frontend teammates can run it locally using this guide.
 
 ---
 
-## ✅ 1. System Requirements (MUST install before Python packages)
+## 1. System Requirements (MUST install before Python packages)
 
 ### **Windows**
 
@@ -32,7 +32,7 @@ sudo pacman -S cmake tesseract tesseract-data-eng base-devel
 
 ---
 
-## ✅ 2. Install Python Dependencies
+## 2. Install Python Dependencies
 
 ```
 python -m venv venv
@@ -43,7 +43,7 @@ pip install -r requirements.txt
 
 ---
 
-## ✅ 3. Run the Server
+## 3. Run the Server
 
 ```
 uvicorn main:app --reload
@@ -54,7 +54,7 @@ uvicorn main:app --reload
 
 ---
 
-# 📡 API Overview
+# API Overview
 
 ## 1. Live Face Detection (WebSocket)
 
@@ -129,7 +129,7 @@ or
 
 ---
 
-# ⚠️ Troubleshooting
+# Troubleshooting
 
 ### **dlib import errors**
 

@@ -1,7 +1,7 @@
-# kynetic
+# Kynetic
 
-# Collabarators
+# Collaborators
 - Shah Musharaf ul Islam
-- Mohammed Saad (team leader)
+- Mohammed Saad
 - Kushal S
 - Syeda Noorain

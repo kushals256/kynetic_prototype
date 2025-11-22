@@ -1,0 +1,45 @@
+import "./global.css";
+
+import { Toaster } from "@/components/ui/toaster";
+import { createRoot } from "react-dom/client";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { KYCFlow } from "./components/KYCFlow";
+import { LiveVerificationRoom } from "./components/LiveVerificationRoom";
+import { useVerificationStore } from "./store/verificationStore";
+import NotFound from "./pages/NotFound";
+
+const queryClient = new QueryClient();
+
+// Wrapper component to show KYC Flow or Live Verification based on session status
+const KYCRouter = () => {
+  const store = useVerificationStore();
+
+  if (store.currentStep === "live-verification" || store.currentStep === "confirmation") {
+    return <LiveVerificationRoom />;
+  }
+
+  return <KYCFlow />;
+};
+
+const App = () => (
+  <QueryClientProvider client={queryClient}>
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter>
+        <Routes>
+          {/* RBI V-CIP Main Flow - KYC Consent → Documents → Personal Info → Live Verification */}
+          <Route path="/" element={<KYCRouter />} />
+          <Route path="/kyc" element={<KYCRouter />} />
+          {/* Catch-all 404 */}
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+      </BrowserRouter>
+    </TooltipProvider>
+  </QueryClientProvider>
+);
+
+createRoot(document.getElementById("root")!).render(<App />);

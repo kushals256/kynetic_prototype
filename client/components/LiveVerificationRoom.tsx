@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useVerificationStore } from "@/store/verificationStore";
+import { useToast } from "@/hooks/use-toast";
 import {
   Loader2,
   Mic,
@@ -10,6 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
   ArrowLeft,
+  FileText,
 } from "lucide-react";
 import axios from "axios";
 
@@ -83,8 +85,22 @@ export function LiveVerificationRoom() {
   const [cameraReady, setCameraReady] = useState(false);
   const [error, setError] = useState("");
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [location, setLocation] = useState<{ lat: number, lng: number } | null>(null);
+  const [tempImage, setTempImage] = useState<string | null>(null);
+  const [isReviewing, setIsReviewing] = useState(false);
+  const [verificationStatus, setVerificationStatus] = useState<"idle" | "success" | "processing" | "error">("idle");
+  const [referenceId, setReferenceId] = useState<string | null>(null);
+  const { toast } = useToast();
 
   const lang = (store.language || "en") as Language;
+
+  // Generate a unique reference ID for V-CIP
+  const generateCode = () => {
+    if (referenceId) return referenceId;
+    const code = `VCIP-${Date.now()}-${Math.random().toString(36).substr(2, 9).toUpperCase()}`;
+    setReferenceId(code);
+    return code;
+  };
 
   // Initialize camera
   useEffect(() => {
@@ -105,13 +121,43 @@ export function LiveVerificationRoom() {
 
     initCamera();
 
+    // Geolocation Capture (RBI Mandatory)
+    if ("geolocation" in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const geo = {
+            lat: position.coords.latitude,
+            lng: position.coords.longitude
+          };
+          setLocation(geo);
+          store.setGeolocation(geo);
+          console.log("[GEOLOCATION] Captured:", geo);
+        },
+        (error) => {
+          console.warn("[GEOLOCATION] Access denied or unavailable:", error);
+          setLocation(null);
+        }
+      );
+    }
+
     return () => {
       if (videoRef.current && videoRef.current.srcObject) {
         const tracks = (videoRef.current.srcObject as MediaStream).getTracks();
         tracks.forEach((track) => track.stop());
       }
     };
-  }, []);
+  }, [store]);
+
+  // Add this useEffect specifically for the FIRST voice prompt
+  useEffect(() => {
+    // Small delay ensures browser is ready
+    const timer = setTimeout(() => {
+      if (liveStep === "selfie-capture") {
+        speak(MESSAGES[lang].selfie);
+      }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, []); // Run once on mount
 
   // Speak function
   const speak = (text: string) => {
@@ -126,6 +172,50 @@ export function LiveVerificationRoom() {
 
     window.speechSynthesis.speak(utterance);
   };
+
+  // Voice Recognition (Voice Command for Capture)
+  useEffect(() => {
+    if (!('webkitSpeechRecognition' in window)) return;
+
+    const SpeechRecognitionAPI = (window as any).webkitSpeechRecognition;
+    const recognition = new SpeechRecognitionAPI();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.lang = lang === "hi" ? "hi-IN" : "en-US";
+
+    recognition.onresult = (event: any) => {
+      const transcript = event.results[event.results.length - 1][0].transcript.toLowerCase();
+      console.log("[VOICE] Heard:", transcript);
+
+      // Trigger capture if user says "capture", "click", "photo", "take", etc.
+      if (
+        (transcript.includes("capture") ||
+          transcript.includes("click") ||
+          transcript.includes("photo") ||
+          transcript.includes("take") ||
+          transcript.includes("shot")) &&
+        !isProcessing &&
+        cameraReady &&
+        liveStep !== "liveness-check"
+      ) {
+        console.log("[VOICE] Triggering capture via voice command");
+        handleCapture();
+      }
+    };
+
+    recognition.onerror = (event: any) => {
+      console.warn("[VOICE] Recognition error:", event.error);
+    };
+
+    recognition.start();
+    return () => {
+      try {
+        recognition.stop();
+      } catch (e) {
+        console.warn("Error stopping recognition:", e);
+      }
+    };
+  }, [isProcessing, cameraReady, liveStep, lang]);
 
   // Capture image
   const captureImage = (): string | null => {
@@ -150,39 +240,163 @@ export function LiveVerificationRoom() {
     setError("");
     const imageData = captureImage();
 
-    if (!imageData) {
-      setError("Failed to capture image.");
+    if (imageData) {
+      setTempImage(imageData); // Save image temporarily
+      setIsReviewing(true);    // Switch UI to "Review Mode"
       setIsProcessing(false);
-      return;
+    } else {
+      setError("Failed to capture");
+      setIsProcessing(false);
     }
+  };
+
+  // Confirm capture and proceed to next step
+  const confirmCapture = async () => {
+    if (!tempImage) return;
+    setIsProcessing(true);
 
     try {
-      // Store the image based on current step
+      // 1. SAVE IMAGE TO STORE
       if (liveStep === "selfie-capture") {
-        store.setLiveSelfieImage(imageData);
+        store.setLiveSelfieImage(tempImage);
         setLiveStep("aadhaar-front");
+        setIsReviewing(false);
         speak(MESSAGES[lang].aadhaarFront);
-      } else if (liveStep === "aadhaar-front") {
-        store.setLiveAadhaarFrontImage(imageData);
+      }
+      else if (liveStep === "aadhaar-front") {
+        store.setLiveAadhaarFrontImage(tempImage);
         setLiveStep("aadhaar-back");
+        setIsReviewing(false);
         speak(MESSAGES[lang].aadhaarBack);
-      } else if (liveStep === "aadhaar-back") {
-        store.setLiveAadhaarBackImage(imageData);
-
-        // All captures done, verify
+      }
+      else if (liveStep === "aadhaar-back") {
+        store.setLiveAadhaarBackImage(tempImage);
         setLiveStep("liveness-check");
+        setIsReviewing(false);
         speak(MESSAGES[lang].livenessCheck);
 
-        // Simulate verification
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-
-        setLiveStep("final-confirmation");
-        speak(MESSAGES[lang].verificationComplete);
+        // TRIGGER THE BACKEND VERIFICATION HERE
+        verifyBackend();
       }
+      setTempImage(null);
     } catch (err) {
       setError("Capture failed. Please try again.");
     } finally {
       setIsProcessing(false);
+    }
+  };
+
+  // Retake the image
+  const retake = () => {
+    setTempImage(null);
+    setIsReviewing(false);
+    setError("");
+  };
+
+  // Handle verification success with user feedback
+  const handleVerificationSuccess = (data: any) => {
+    const matchConfidence = Math.round(data.confidence_score * 100);
+
+    // 1. SPEAK THE RESULT (Critical for User Trust)
+    if (lang === "en") {
+      speak(`Biometric verification successful. Your live face is a ${matchConfidence} percent match with your Aadhaar card photo.`);
+    } else {
+      speak(`बायोमेट्रिक सत्यापन सफल। आपका लाइव चेहरा आपके आधार कार्ड फोटो के साथ ${matchConfidence} प्रतिशत मेल खाता है।`);
+    }
+
+    // 2. SHOW A TEMPORARY "SUCCESS" STATE BEFORE FINAL SCREEN
+    setVerificationStatus("success");
+
+    // Delay so they hear the message before the screen changes
+    setTimeout(() => {
+      setLiveStep("final-confirmation");
+    }, 4000);
+  };
+
+  // Backend verification
+  const verifyBackend = async () => {
+    try {
+      // 1. PREPARE DATA
+      const verificationPayload = {
+        live_image: store.liveSelfieImage, // From Step 1
+        id_card_image: store.liveAadhaarFrontImage, // From Step 2
+        geo_tag: location ? `${location.lat},${location.lng}` : "UNKNOWN" // RBI Mandatory Geolocation
+      };
+
+      // 2. CALL BACKEND (Face Match)
+      const faceResponse = await axios.post(`${BACKEND_URL}/verify-face`, verificationPayload);
+
+      if (faceResponse.data.status === "success" && faceResponse.data.match) {
+        // 3. CALL OCR (Extract the data from the card)
+        let ocrData = null;
+        try {
+          const ocrResponse = await axios.post(`${BACKEND_URL}/extract-id`, {
+            id_image: store.liveAadhaarFrontImage
+          });
+
+          if (ocrResponse.data.status === "success") {
+            ocrData = ocrResponse.data.data;
+            console.log("Extracted Data:", ocrData);
+
+            // Immediate OCR Feedback
+            const name = ocrData.name || "User";
+            if (lang === "en") {
+              speak(`Documents scanned. We have extracted details for ${name}. Proceeding to final review.`);
+            } else {
+              speak(`दस्तावेज़ स्कैन किए गए। हमने ${name} के लिए विवरण निकाल लिए हैं। अंतिम समीक्षा के लिए आगे बढ़ रहे हैं।`);
+            }
+
+            // Show a visual toast
+            toast({
+              title: lang === "en" ? "OCR Successful" : "OCR सफल",
+              description: lang === "en"
+                ? `Extracted: ${ocrData.id_number || 'ID'}`
+                : `निकाला गया: ${ocrData.id_number || 'ID'}`,
+            });
+
+            // Save extracted data to store
+            store.setVerificationResults({
+              selfieMatch: true,
+              selfieConfidence: faceResponse.data.confidence_score,
+              idMatch: true,
+              idConfidence: faceResponse.data.confidence_score,
+              idData: ocrData,
+              verificationStatus: "success"
+            });
+          }
+        } catch (e) {
+          console.warn("OCR failed, but face match succeeded. Proceeding.", e);
+          // Still proceed even if OCR fails
+          store.setVerificationResults({
+            selfieMatch: true,
+            selfieConfidence: faceResponse.data.confidence_score,
+            idMatch: true,
+            idConfidence: faceResponse.data.confidence_score,
+            verificationStatus: "success"
+          });
+        }
+
+        // 4. ASSESS RISK (Mock AML check)
+        try {
+          const riskResponse = await axios.post(`${BACKEND_URL}/assess-risk`, {
+            name: `${store.firstName} ${store.lastName}`,
+            pan_number: ocrData?.id_number || "N/A"
+          });
+          console.log("Risk Assessment:", riskResponse.data);
+        } catch (e) {
+          console.warn("Risk assessment failed, but proceeding.", e);
+        }
+
+        // Success! Call the new feedback function
+        handleVerificationSuccess(faceResponse.data);
+      } else {
+        setError("Face match failed. Please try again.");
+        setLiveStep("selfie-capture"); // Restart logic
+      }
+
+    } catch (err) {
+      console.error(err);
+      setError("Server connection failed.");
     }
   };
 
@@ -207,58 +421,91 @@ export function LiveVerificationRoom() {
 
   // Render confirmation
   if (liveStep === "final-confirmation") {
+    const extractedData = store.verificationResults?.idData;
     return (
-      <div className="min-h-screen bg-gradient-to-br from-background to-blue-50/30 flex items-center justify-center px-4">
-        <div className="max-w-md w-full bg-card border border-border rounded-2xl p-8 text-center">
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl shadow-xl p-8 text-center border-t-4 border-yellow-500">
+          {/* Use a 'File' icon instead of a Checkmark to imply 'In Review' */}
           <div className="mb-6 flex justify-center">
-            <div className="w-20 h-20 bg-gradient-to-br from-accent to-primary rounded-full flex items-center justify-center animate-pulse">
-              <CheckCircle2 className="w-10 h-10 text-white" />
+            <div className="w-20 h-20 bg-yellow-100 rounded-full flex items-center justify-center">
+              <FileText className="w-10 h-10 text-yellow-600" />
             </div>
           </div>
-          <h2 className="text-3xl font-bold mb-4">
-            {lang === "en" ? "Verification Complete!" : "सत्यापन पूरा!"}
+
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">
+            {lang === "en" ? "Application Submitted" : "आवेदन जमा किया गया"}
           </h2>
-          <p className="text-muted-foreground mb-8">
+
+          <div className="bg-blue-50 p-4 rounded-lg mb-6 text-left">
+            <p className="text-sm text-blue-800 font-semibold mb-1">
+              {lang === "en" ? "V-CIP Reference ID:" : "V-CIP संदर्भ आईडी:"} <span className="font-mono text-black">{generateCode()}</span>
+            </p>
+            <p className="text-xs text-blue-600">
+              {lang === "en"
+                ? "Please save this for your records."
+                : "कृपया इसे अपने रिकॉर्ड के लिए सुरक्षित रखें।"}
+            </p>
+          </div>
+
+          <p className="text-gray-600 mb-8 text-sm leading-relaxed">
             {lang === "en"
-              ? "Your documents have been submitted for review. You will receive an email confirmation shortly."
-              : "आपके दस्तावेज़ समीक्षा के लिए जमा किए गए हैं। आपको जल्द ही ईमेल की पुष्टि प्राप्त होगी।"}
+              ? "Thank you. Your biometric and document data has been securely captured. An authorized bank official will now review your application. You will receive a final status update via SMS/Email within 2 working days."
+              : "धन्यवाद। आपका बायोमेट्रिक और दस्तावेज़ डेटा सुरक्षित रूप से कैप्चर कर लिया गया है। एक अधिकृत बैंक अधिकारी अब आपके आवेदन की समीक्षा करेगा। आपको 2 कार्य दिवसों के भीतर एसएमएस/ईमेल के माध्यम से अंतिम स्थिति अपडेट प्राप्त होगा।"}
           </p>
 
-          <div className="space-y-3 mb-8">
-            <div className="flex items-center gap-3 text-sm">
-              <CheckCircle2 className="w-5 h-5 text-accent" />
-              <span>
-                {lang === "en"
-                  ? "Selfie captured"
-                  : "सेल्फी कैप्चर किया गया"}
-              </span>
+          {/* Show extracted data if available */}
+          {extractedData && (
+            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg text-left mb-6">
+              <h3 className="font-semibold text-blue-900 mb-3">
+                {lang === "en" ? "Extracted Information" : "निकाली गई जानकारी"}
+              </h3>
+              <div className="space-y-2 text-sm text-blue-900">
+                {extractedData.id_type && (
+                  <div>
+                    <span className="font-semibold">
+                      {lang === "en" ? "Document Type:" : "दस्तावेज़ प्रकार:"}
+                    </span>
+                    <span className="ml-2">{extractedData.id_type}</span>
+                  </div>
+                )}
+                {extractedData.id_number && (
+                  <div>
+                    <span className="font-semibold">
+                      {lang === "en" ? "ID Number:" : "आईडी संख्या:"}
+                    </span>
+                    <span className="ml-2">{extractedData.id_number}</span>
+                  </div>
+                )}
+                {extractedData.dob && (
+                  <div>
+                    <span className="font-semibold">
+                      {lang === "en" ? "Date of Birth:" : "जन्म तिथि:"}
+                    </span>
+                    <span className="ml-2">{extractedData.dob}</span>
+                  </div>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-sm">
-              <CheckCircle2 className="w-5 h-5 text-accent" />
-              <span>
-                {lang === "en"
-                  ? "Aadhaar verified"
-                  : "आधार सत्यापित"}
-              </span>
+          )}
+
+          {/* Geolocation Information (RBI Mandatory) */}
+          {location && (
+            <div className="p-4 bg-green-50 border border-green-200 rounded-lg text-left mb-6">
+              <h3 className="font-semibold text-green-900 mb-2">
+                {lang === "en" ? "Geolocation (Verified)" : "भू-स्थान (सत्यापित)"}
+              </h3>
+              <div className="text-sm text-green-900 font-mono">
+                <p>Latitude: {location.lat.toFixed(6)}</p>
+                <p>Longitude: {location.lng.toFixed(6)}</p>
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-sm">
-              <CheckCircle2 className="w-5 h-5 text-accent" />
-              <span>
-                {lang === "en"
-                  ? "Liveness confirmed"
-                  : "जीवंतता की पुष्टि"}
-              </span>
-            </div>
-          </div>
+          )}
 
           <button
-            onClick={() => {
-              store.endSession();
-              window.location.href = "/";
-            }}
-            className="w-full px-6 py-3 bg-gradient-to-r from-primary to-secondary text-white rounded-lg font-semibold hover:shadow-lg hover:shadow-primary/25 transition-all"
+            onClick={() => { window.location.href = "/" }}
+            className="w-full py-3 bg-gray-900 text-white rounded-lg font-semibold hover:bg-gray-800 transition-all"
           >
-            {lang === "en" ? "Back to Home" : "होम पर वापस जाएं"}
+            {lang === "en" ? "Return to Home" : "होम पर वापस जाएं"}
           </button>
         </div>
       </div>
@@ -336,24 +583,77 @@ export function LiveVerificationRoom() {
               </div>
             )}
 
-            {liveStep !== "liveness-check" && (
-              <button
-                onClick={handleCapture}
-                disabled={isProcessing || !cameraReady}
-                className="w-full py-4 bg-gradient-to-r from-primary to-secondary text-white rounded-lg font-semibold hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
-              >
-                {isProcessing ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    {lang === "en" ? "Capturing..." : "कैप्चर कर रहे हैं..."}
-                  </>
-                ) : (
-                  <>
-                    <Camera className="w-5 h-5" />
-                    {lang === "en" ? "Capture" : "कैप्चर"}
-                  </>
-                )}
-              </button>
+            {/* If Reviewing: Show Confirm / Retake */}
+            {isReviewing && tempImage ? (
+              <div className="space-y-3">
+                <img src={tempImage} alt="Preview" className="w-full rounded-lg border border-primary/50" />
+                <div className="flex gap-3">
+                  <button
+                    onClick={retake}
+                    className="flex-1 py-3 border border-red-200 text-red-700 bg-red-50 rounded-lg font-semibold hover:bg-red-100 transition-all"
+                  >
+                    {lang === "en" ? "Retake" : "फिर से लें"}
+                  </button>
+                  <button
+                    onClick={confirmCapture}
+                    disabled={isProcessing}
+                    className="flex-1 py-3 bg-green-600 text-white rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="animate-spin w-4 h-4" />
+                        {lang === "en" ? "Processing..." : "प्रसंस्करण..."}
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="w-4 h-4" />
+                        {lang === "en" ? "Confirm & Next" : "पुष्टि करें और अगला"}
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              /* If Not Reviewing: Show Capture Button */
+              liveStep !== "liveness-check" && (
+                <button
+                  onClick={handleCapture}
+                  disabled={!cameraReady || isProcessing}
+                  className="w-full py-4 bg-gradient-to-r from-primary to-secondary text-white rounded-lg font-semibold hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all flex items-center justify-center gap-2"
+                >
+                  {isProcessing ? (
+                    <>
+                      <Loader2 className="w-5 h-5 animate-spin" />
+                      {lang === "en" ? "Capturing..." : "कैप्चर कर रहे हैं..."}
+                    </>
+                  ) : (
+                    <>
+                      <Camera className="w-5 h-5" />
+                      {liveStep === 'selfie-capture' ? (lang === "en" ? "Take Selfie" : "सेल्फी लें") :
+                        liveStep === 'aadhaar-front' ? (lang === "en" ? "Capture Front Side" : "आगे की ओर कैप्चर करें") :
+                          (lang === "en" ? "Capture Back Side" : "पिछली ओर कैप्चर करें")}
+                    </>
+                  )}
+                </button>
+              )
+            )}
+
+            {/* Verification Status Checklist */}
+            {liveStep === "liveness-check" && (
+              <div className="space-y-4 py-4">
+                <div className="flex items-center gap-3">
+                  <Loader2 className="w-5 h-5 text-blue-600 animate-spin" />
+                  <span className="text-sm">{lang === "en" ? "Matching Face Biometrics..." : "चेहरे की बायोमेट्रिक्स का मिलान..."}</span>
+                </div>
+                <div className="flex items-center gap-3 opacity-50">
+                  <div className="w-5 h-5 rounded-full border-2 border-gray-300" />
+                  <span className="text-sm">{lang === "en" ? "Reading ID Card Text..." : "आईडी कार्ड पाठ पढ़ रहे हैं..."}</span>
+                </div>
+                <div className="flex items-center gap-3 opacity-50">
+                  <div className="w-5 h-5 rounded-full border-2 border-gray-300" />
+                  <span className="text-sm">{lang === "en" ? "Checking Risk Database..." : "जोखिम डेटाबेस की जांच कर रहे हैं..."}</span>
+                </div>
+              </div>
             )}
 
             {!isFullscreen && (

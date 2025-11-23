@@ -49,6 +49,7 @@ interface VerificationState {
   liveAadhaarFrontImage: string | null;
   liveAadhaarBackImage: string | null;
   isSpeaking: boolean;
+  geolocation: { lat: number; lng: number } | null;
 
   // Verification results
   verificationResults: VerificationResult | null;
@@ -66,6 +67,7 @@ interface VerificationState {
   setLiveAadhaarFrontImage: (image: string | null) => void;
   setLiveAadhaarBackImage: (image: string | null) => void;
   setIsSpeaking: (speaking: boolean) => void;
+  setGeolocation: (location: { lat: number; lng: number } | null) => void;
   setVerificationResults: (results: VerificationResult) => void;
   setVerificationStatus: (status: 'idle' | 'in-progress' | 'completed' | 'failed') => void;
   startSession: () => void;
@@ -94,6 +96,7 @@ export const useVerificationStore = create<VerificationState>((set) => ({
   liveAadhaarFrontImage: null,
   liveAadhaarBackImage: null,
   isSpeaking: false,
+  geolocation: null,
   verificationResults: null,
   isSessionActive: false,
   sessionStartTime: null,
@@ -118,6 +121,8 @@ export const useVerificationStore = create<VerificationState>((set) => ({
   setLiveAadhaarBackImage: (liveAadhaarBackImage) => set({ liveAadhaarBackImage }),
 
   setIsSpeaking: (isSpeaking) => set({ isSpeaking }),
+
+  setGeolocation: (geolocation) => set({ geolocation }),
 
   setVerificationResults: (verificationResults) =>
     set({ verificationResults }),
@@ -157,6 +162,7 @@ export const useVerificationStore = create<VerificationState>((set) => ({
       liveAadhaarFrontImage: null,
       liveAadhaarBackImage: null,
       isSpeaking: false,
+      geolocation: null,
       verificationResults: null,
       isSessionActive: false,
       sessionStartTime: null,

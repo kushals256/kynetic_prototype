@@ -562,7 +562,15 @@ export function KYCFlow() {
 
         <div className="bg-card border border-border rounded-2xl p-8 space-y-6">
           {/* Personal Info Summary */}
-          <div className="p-6 bg-muted rounded-lg">
+          <div className="p-6 bg-muted rounded-lg relative group">
+            {/* ADD EDIT BUTTON */}
+            <button
+              onClick={() => store.setCurrentStep("personal-info")}
+              className="absolute top-4 right-4 text-xs bg-white px-3 py-1 rounded border border-primary text-primary hover:bg-primary/5 transition-all"
+            >
+              {lang === "en" ? "Edit" : "संपादित करें"}
+            </button>
+
             <h3 className="font-semibold mb-4">
               {lang === "en" ? "Personal Information" : "व्यक्तिगत जानकारी"}
             </h3>
@@ -595,7 +603,15 @@ export function KYCFlow() {
           </div>
 
           {/* Documents Summary */}
-          <div className="p-6 bg-muted rounded-lg">
+          <div className="p-6 bg-muted rounded-lg relative group">
+            {/* ADD EDIT BUTTON */}
+            <button
+              onClick={() => store.setCurrentStep("document-upload")}
+              className="absolute top-4 right-4 text-xs bg-white px-3 py-1 rounded border border-primary text-primary hover:bg-primary/5 transition-all"
+            >
+              {lang === "en" ? "Change Files" : "फाइलें बदलें"}
+            </button>
+
             <h3 className="font-semibold mb-4">
               {lang === "en" ? "Uploaded Documents" : "अपलोड किए गए दस्तावेज़"}
             </h3>

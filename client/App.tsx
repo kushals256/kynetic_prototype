@@ -8,6 +8,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { KYCFlow } from "./components/KYCFlow";
 import { LiveVerificationRoom } from "./components/LiveVerificationRoom";
+import { StaffPortal } from "./components/StaffPortal";
 import { useVerificationStore } from "./store/verificationStore";
 import NotFound from "./pages/NotFound";
 
@@ -34,6 +35,8 @@ const App = () => (
           {/* RBI V-CIP Main Flow - KYC Consent → Documents → Personal Info → Live Verification */}
           <Route path="/" element={<KYCRouter />} />
           <Route path="/kyc" element={<KYCRouter />} />
+          {/* Bank Official Portal - Staff verification console */}
+          <Route path="/staff-portal" element={<StaffPortal />} />
           {/* Catch-all 404 */}
           <Route path="*" element={<NotFound />} />
         </Routes>

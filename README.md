@@ -1,6 +1,6 @@
-# 🎯 Echo Hub - RBI V-CIP Compliant AI-Automated KYC Platform
+# 🎯RBI V-CIP Compliant AI-Automated KYC Platform
 
-> **Complete 6-step Video Customer Identification Process (V-CIP) with AI-powered document and face verification**
+> **Video Customer Identification Process (V-CIP) with AI-powered document and face verification**
 
 ---
 
@@ -34,7 +34,7 @@ cd client
 npm install
 npm run dev
 ```
-Frontend will run on `http://localhost:5173`
+Frontend will run on `http://localhost:8080`
 
 #### 2️⃣ Backend Setup (Optional - Demo Mode Works Without It)
 ```bash
@@ -48,12 +48,12 @@ Backend will run on `http://localhost:8000`
 
 #### 3️⃣ Open in Browser
 ```
-http://localhost:5173
+http://localhost:8080
 ```
 
 ---
 
-## 📋 The 6-Step Workflow
+## 📋 The Workflow
 
 ```
 ┌─────────────────────────────────────────────────┐
@@ -107,7 +107,7 @@ STEP 5: LIVE VIDEO VERIFICATION
 
 STEP 6: FINAL CONFIRMATION
 ├─ Success message & verification summary
-├─ All 6 steps shown with checkmarks
+├─ All steps shown with checkmarks
 ├─ Verification status (Approved/Pending/Failed)
 └─ Option to restart or proceed
 ```
@@ -203,9 +203,8 @@ echo-hub/
 
 ### Consent Screen (Step 1)
 1. Read the RBI V-CIP information
-2. Switch language if needed (top right)
-3. Check "I understand and agree" checkbox
-4. Click "Continue"
+2. Switch language if needed 
+3. Click "Continue"
 
 ### Document Upload (Step 2)
 1. Upload 4 documents:
@@ -251,7 +250,7 @@ echo-hub/
 
 ### Confirmation (Step 6)
 1. See success message
-2. View all 6 steps with checkmarks
+2. View all steps with checkmarks
 3. See verification summary
 4. Click "Start New Verification" to restart
 
@@ -312,238 +311,3 @@ Content-Type: application/json
 
 ---
 
-## 🧪 Testing
-
-### Manual Testing
-1. Follow the "Using the Platform" section above
-2. Use any images (system works in demo mode without OCR)
-3. Test language switching (EN/HI)
-4. Test error cases (empty forms, invalid files)
-
-### Backend Testing (If Running)
-```bash
-# Check backend is running
-curl http://localhost:8000/
-
-# Test with sample images (see backend/test_*.py)
-cd backend
-python test_verification.py
-python test_ocr.py
-```
-
-### Browser DevTools Testing
-1. Open DevTools (F12)
-2. Go to Console tab
-3. Watch for any error messages
-4. Go to Network tab to see API calls
-5. Check Application tab for stored data
-
----
-
-## ⚙️ Configuration
-
-### Environment Variables (Optional)
-Create `.env` file in root:
-```
-VITE_BACKEND_URL=http://localhost:8000
-```
-(Default: Demo mode without backend)
-
-### Customization
-- **Language**: Switch in-app via language button (EN/HI)
-- **Styling**: Modify `client/tailwind.config.ts`
-- **Components**: Edit `client/components/KYCFlow.tsx` and `LiveVerificationRoom.tsx`
-- **State**: Modify `client/store/verificationStore.ts`
-
----
-
-## 🚨 Troubleshooting
-
-### Frontend won't start
-```bash
-# Clear cache and reinstall
-rm -rf client/node_modules client/package-lock.json
-cd client && npm install && npm run dev
-```
-
-### Backend won't start
-```bash
-# Check Python version
-python3 --version  # Should be 3.8+
-
-# Reinstall dependencies
-cd backend
-rm -rf venv
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-### Camera not working
-1. **Browser permission**: Check camera icon in address bar
-2. **macOS**: System Preferences → Security & Privacy → Camera → Allow browser
-3. **Try different browser**: Chrome, Firefox, Safari, Edge
-4. **Check console**: F12 → Console for error messages
-
-### Files won't upload
-- Use **JPG or PNG** format only (not BMP, GIF, etc.)
-- File size under **5MB**
-- Check browser console (F12) for specific errors
-
-### Backend not responding
-- Verify backend is running: `curl http://localhost:8000/`
-- Check for port 8000 conflicts: `lsof -i :8000`
-- Frontend will work in demo mode if backend is down
-
----
-
-## 📊 Demo Mode
-
-**When running without backend**, the system automatically:
-- ✅ Accepts any uploaded files
-- ✅ Skips actual OCR extraction
-- ✅ Auto-approves face matching
-- ✅ Returns mock verification results
-- ✅ Shows success confirmation
-
-This allows **complete testing without backend setup**!
-
----
-
-## 🏗️ Build for Production
-
-```bash
-# Frontend
-cd client
-npm run build
-# Creates optimized dist/ folder
-
-# Backend (Docker)
-cd backend
-docker build -t echo-hub-kyc .
-docker run -p 8000:8000 echo-hub-kyc
-```
-
----
-
-## 📦 Dependencies
-
-### Runtime
-- `react@^18.3` - UI framework
-- `react-router-dom@^6.30` - Routing
-- `zustand@^4.5` - State management
-
-### Build Tools
-- `vite@^7.1` - Dev server & build
-- `typescript@^5.9` - Type checking
-- `tailwindcss@^3.4` - Styling
-
-### UI
-- `lucide-react` - Icons
-- `@radix-ui/react-*` - Component primitives
-- `sonner` - Toast notifications
-
-See `package.json` for complete list.
-
----
-
-## 🎓 Learning & Development
-
-### Code Entry Points
-- **Frontend App**: `client/App.tsx` - Main router and component setup
-- **Consent Flow**: `client/components/KYCFlow.tsx` - Steps 1-4
-- **Live Verification**: `client/components/LiveVerificationRoom.tsx` - Steps 5-6
-- **State Management**: `client/store/verificationStore.ts` - Zustand store
-- **Backend API**: `backend/main.py` - FastAPI endpoints
-
-### Key Concepts
-- **Zustand Store**: Global state for workflow steps, documents, and verification results
-- **React Router**: Routes between consent/upload/info/review (KYCFlow) and live/confirmation (LiveVerificationRoom)
-- **Web Speech API**: Voice guidance for step instructions
-- **WebRTC**: Live camera feed capture
-- **Canvas API**: Image capture from video feed
-- **Base64**: Image compression for transmission
-
----
-
-## 🎯 Hackathon Highlights
-
-✨ **What This Project Demonstrates:**
-
-1. **Full-Stack Development**
-   - React frontend with Vite
-   - FastAPI backend with Python
-   - Database-ready architecture
-
-2. **RBI Compliance**
-   - Proper V-CIP workflow
-   - Explicit consent collection
-   - Live audio-visual interaction
-   - Document & identity verification
-
-3. **User Experience**
-   - Intuitive 6-step process
-   - Responsive design
-   - Bilingual support
-   - Error handling
-
-4. **AI/ML Integration**
-   - Face recognition (99.38% accuracy)
-   - Document OCR with Tesseract
-   - Liveness detection
-   - Real-time processing
-
-5. **Production Readiness**
-   - Error boundaries
-   - Form validation
-   - Type safety (TypeScript)
-   - Clean code structure
-
----
-
-## 🤝 Contributing
-
-To extend this project:
-
-1. **Add Database**: Connect PostgreSQL for audit logs
-2. **External APIs**: Integrate Sandbox.co.in for verification
-3. **Advanced Liveness**: Implement eyeblink/head movement detection
-4. **Official Dashboard**: Add portal for officials to review submissions
-5. **Mobile App**: Convert to React Native
-6. **More Languages**: Add support for more Indian languages
-
----
-
-## 📄 License
-
-This project is provided as-is for hackathon submission purposes.
-
----
-
-## 🙋 Support
-
-**Issues or questions?**
-- Check browser console (F12) for errors
-- Verify backend is running (if using with backend)
-- Ensure camera permissions are granted
-- Try different browser if issues persist
-
----
-
-## 🎉 Ready to Use!
-
-Everything is set up and ready to run. Just:
-
-1. `cd client && npm install && npm run dev`
-2. Open `http://localhost:5173`
-3. Start with Step 1: Consent
-4. Go through the complete 6-step workflow!
-
-**Enjoy building! 🚀**
-
----
-
-**Echo Hub - RBI V-CIP Platform**  
-**Hackathon Submission 2025**  
-**Status**: ✅ Production Ready

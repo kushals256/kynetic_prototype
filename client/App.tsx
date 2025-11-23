@@ -11,6 +11,7 @@ import { LiveVerificationRoom } from "./components/LiveVerificationRoom";
 import { StaffPortal } from "./components/StaffPortal";
 import { useVerificationStore } from "./store/verificationStore";
 import NotFound from "./pages/NotFound";
+import LandingPage from "./pages/LandingPage";
 
 const queryClient = new QueryClient();
 
@@ -32,11 +33,15 @@ const App = () => (
       <Sonner />
       <BrowserRouter>
         <Routes>
+          {/* Landing Page */}
+          <Route path="/" element={<LandingPage />} />
+
           {/* RBI V-CIP Main Flow - KYC Consent → Documents → Personal Info → Live Verification */}
-          <Route path="/" element={<KYCRouter />} />
           <Route path="/kyc" element={<KYCRouter />} />
+
           {/* Bank Official Portal - Staff verification console */}
           <Route path="/staff-portal" element={<StaffPortal />} />
+
           {/* Catch-all 404 */}
           <Route path="*" element={<NotFound />} />
         </Routes>

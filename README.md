@@ -57,7 +57,7 @@ http://localhost:8080
 
 ```
 ┌─────────────────────────────────────────────────┐
-│         RBI V-CIP WORKFLOW - ECHO HUB            │
+│         RBI V-CIP WORKFLOW                      │
 └─────────────────────────────────────────────────┘
 
 STEP 1: CONSENT & INFORMATION
